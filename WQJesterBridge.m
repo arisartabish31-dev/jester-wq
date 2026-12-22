@@ -67,7 +67,23 @@ NSString *FFWorseQueryFailureReason(void) {
 
 NSString *FFWorseQueryDataContainerCandidate(NSString *bundleId) {
     if (!bundleId.length) return nil;
-    // Try LaunchServices proxy first
+    NSMutableArray<NSString *> *candidates = [NSMutableArray array];
+
+    // 1. WQLaunchServices container lookup FIRST (same engine as WQ Files)
+    if (!wq_display_names_loaded()) {
+        wq_load_display_names();
+    }
+    NSArray<NSString *> *paths = wq_ls_container_paths(nil);
+    NSString *targetLow = [bundleId lowercaseString];
+    for (NSString *p in paths) {
+        if (![p containsString:@"/Containers/Data/Application/"]) continue;
+        NSString *bid = [[wq_bundle_id_for_container(p) lowercaseString] copy];
+        if ([bid isEqualToString:targetLow] && ![candidates containsObject:p]) {
+            [candidates addObject:p];
+        }
+    }
+
+    // 2. Also add LSApplicationProxy dataContainerURL as a candidate (never blindly trust it first)
     Class proxyCls = NSClassFromString(@"LSApplicationProxy");
     SEL proxySel = NSSelectorFromString(@"applicationProxyForIdentifier:");
     if ([proxyCls respondsToSelector:proxySel]) {
@@ -75,39 +91,32 @@ NSString *FFWorseQueryDataContainerCandidate(NSString *bundleId) {
         SEL urlSel = NSSelectorFromString(@"dataContainerURL");
         if ([proxy respondsToSelector:urlSel]) {
             NSURL *u = ((id (*)(id, SEL))objc_msgSend)(proxy, urlSel);
-            if ([u isKindOfClass:NSURL.class] && u.path.length) return u.path;
-        }
-    }
-    // Try WQLaunchServices container lookup — check ALL matches and prefer the active one with Documents/contentcache or Preferences
-    if (!wq_display_names_loaded()) {
-        wq_load_display_names();
-    }
-    NSArray<NSString *> *paths = wq_ls_container_paths(nil);
-    NSString *best = nil;
-    NSString *fallback = nil;
-    NSTimeInterval bestTime = -1;
-    NSString *targetLow = [bundleId lowercaseString];
-    for (NSString *p in paths) {
-        if (![p containsString:@"/Containers/Data/Application/"]) continue;
-        NSString *bid = [[wq_bundle_id_for_container(p) lowercaseString] copy];
-        if (![bid isEqualToString:targetLow]) continue;
-        if (!wq_grant(p)) continue;
-        if (!fallback) fallback = p;
-        NSString *cc = [p stringByAppendingPathComponent:@"Documents/contentcache"];
-        NSString *pref = [p stringByAppendingPathComponent:[NSString stringWithFormat:@"Library/Preferences/%@.plist", bundleId]];
-        BOOL hasCC = wq_grant(cc) && (access(cc.fileSystemRepresentation, F_OK) == 0);
-        BOOL hasPref = wq_grant(pref) && (access(pref.fileSystemRepresentation, F_OK) == 0);
-        if (hasCC || hasPref) {
-            NSDictionary *attrs = [NSFileManager.defaultManager attributesOfItemAtPath:(hasCC ? cc : pref) error:nil];
-            NSTimeInterval t = [attrs.fileModificationDate timeIntervalSince1970];
-            if (hasCC) t += 1000000000.0; // strongly prefer container with active contentcache
-            if (t > bestTime) {
-                bestTime = t;
-                best = p;
+            if ([u isKindOfClass:NSURL.class] && u.path.length && ![candidates containsObject:u.path]) {
+                [candidates addObject:u.path];
             }
         }
     }
-    return best ?: fallback;
+
+    // 3. Pick the active container that actually has Documents/contentcache (using wq_list)
+    NSString *fallback = nil;
+    for (NSString *p in candidates) {
+        if (!wq_grant(p)) continue;
+        if (!fallback) fallback = p;
+        NSString *cc = [p stringByAppendingPathComponent:@"Documents/contentcache"];
+        if (wq_grant(cc)) {
+            NSArray *items = wq_list(cc, nil);
+            if (items && items.count > 0) {
+                return p;
+            }
+        }
+    }
+    for (NSString *p in candidates) {
+        NSString *pref = [p stringByAppendingPathComponent:[NSString stringWithFormat:@"Library/Preferences/%@.plist", bundleId]];
+        if (wq_grant(pref) && wq_read(pref, 64, nil) != nil) {
+            return p;
+        }
+    }
+    return fallback ?: candidates.firstObject;
 }
 
 void FFWorseQueryResetFailure(void) {
