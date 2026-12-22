@@ -159,7 +159,14 @@ void FFWorseQueryResetFailure(void) {
 }
 
 BOOL FFKernelExploitSupported(void) { return YES; }
-void FFKernelExploitPrepareAsync(void) {}
+void FFKernelExploitPrepareAsync(void) {
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
+        if (FFWorseQueryPrepare()) {
+            FFWorseQueryDataContainerCandidate(@"com.dts.freefireth");
+            FFWorseQueryDataContainerCandidate(@"com.dts.freefiremax");
+        }
+    });
+}
 BOOL FFKernelExploitHasSandboxAccess(void) { return FFWorseQueryHasSandboxAccess(); }
 NSString *FFKernelExploitStatusText(void) { return FFWorseQueryStatusText(); }
 

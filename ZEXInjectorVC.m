@@ -3229,8 +3229,7 @@ static NSString *ZXFindContainerForMode(NSString *gameId, NSString *mode, NSStri
             if(ok){
                 BOOL isBypassSlot = [sName.uppercaseString containsString:@"BYPASS"] || [sName.uppercaseString containsString:@"REMOVE"];
                 BOOL wasNew = (writeDiag && [writeDiag containsString:@"ex=0"]);
-                NSString *injStatus = writeDiag.length ? [NSString stringWithFormat:@"● %@ [%@]", (wasNew ? @"INJECTED (NEW)" : @"INJECTED"), writeDiag] : (wasNew ? @"● INJECTED (NEW)" : @"● INJECTED");
-                if(c2)[c2 setStatus:injStatus color:ZXGreen]; ZXPlaySlotSound(slot.soundUrl, opt, slot.slotId, isBypassSlot);
+                if(c2)[c2 setStatus:(wasNew ? @"● INJECTED (NEW)" : @"● INJECTED") color:ZXGreen]; ZXPlaySlotSound(slot.soundUrl, opt, slot.slotId, isBypassSlot);
                 [sv showPopup:sName];
                 
                 // 15 Sec Delayed Auto-Replace Injection
@@ -3359,8 +3358,7 @@ static NSString *ZXFindContainerForMode(NSString *gameId, NSString *mode, NSStri
             if(ok){
                 BOOL isBypassSlot = [sName.uppercaseString containsString:@"BYPASS"] || [sName.uppercaseString containsString:@"REMOVE"];
                 BOOL wasNew = (writeDiag && [writeDiag containsString:@"ex=0"]);
-                NSString *injStatus = writeDiag.length ? [NSString stringWithFormat:@"● %@ [%@]", (wasNew ? @"INJECTED (NEW)" : @"INJECTED"), writeDiag] : (wasNew ? @"● INJECTED (NEW)" : @"● INJECTED");
-                if(c2)[c2 setStatus:injStatus color:ZXGreen]; ZXPlaySlotSound(slot.soundUrl, opt, slot.slotId, isBypassSlot);
+                if(c2)[c2 setStatus:(wasNew ? @"● INJECTED (NEW)" : @"● INJECTED") color:ZXGreen]; ZXPlaySlotSound(slot.soundUrl, opt, slot.slotId, isBypassSlot);
                 [sv showPopup:sName];
             } else {
                 if(c2){
