@@ -80,16 +80,33 @@ NSString *FFWorseQueryDataContainerCandidate(NSString *bundleId) {
     wq_bridge_register_providers();
     NSMutableArray<NSString *> *candidates = [NSMutableArray array];
 
-    // 1. WQLaunchServices container lookup FIRST (same engine as WQ Files)
-    if (!wq_display_names_loaded()) {
-        wq_load_display_names();
-    }
-    NSArray<NSString *> *paths = wq_ls_container_paths(nil);
-    if (!paths.count && ![NSThread isMainThread]) {
-        // Trigger WQAccess's fast LaunchServices .csstore scan (1-3s on iOS 26+, background only)
-        paths = wq_enumerate(@"/private/var/mobile/Containers/Data/Application", 0, nil, nil);
-        if (!paths.count) {
-            paths = wq_ls_container_paths(nil);
+    // 1. WQLaunchServices container lookup FIRST (cached for 60s so repeat calls are 0ms)
+    static NSArray<NSString *> *gCachedPaths = nil;
+    static CFAbsoluteTime gCachedPathsAt = 0;
+    static NSObject *gScanLock = nil;
+    static dispatch_once_t lockOnce;
+    dispatch_once(&lockOnce, ^{ gScanLock = [NSObject new]; });
+
+    NSArray<NSString *> *paths = nil;
+    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+    if (gCachedPaths.count && (now - gCachedPathsAt) < 60.0) {
+        paths = gCachedPaths;
+    } else {
+        paths = wq_ls_container_paths(nil);
+        if (!paths.count && ![NSThread isMainThread]) {
+            @synchronized (gScanLock) {
+                paths = wq_ls_container_paths(nil);
+                if (!paths.count) {
+                    paths = wq_enumerate(@"/private/var/mobile/Containers/Data/Application", 0, nil, nil);
+                    if (!paths.count) {
+                        paths = wq_ls_container_paths(nil);
+                    }
+                }
+            }
+        }
+        if (paths.count) {
+            gCachedPaths = paths;
+            gCachedPathsAt = now;
         }
     }
     NSString *targetLow = [bundleId lowercaseString];
