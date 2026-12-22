@@ -3649,35 +3649,35 @@ static NSString *ZXFindContainerForMode(NSString *gameId, NSString *mode, NSStri
             }
         }
         if (relPath.length > 0) {
-            NSString *targetDir = [svc targetPathForSubPath:relPath gameMode:svc.selectedGameMode];
-            if (targetDir.length > 0) {
-                inject(targetDir);
-            } else if (ZXScanInProgress) {
-                ZXSlotCell*c2=(ZXSlotCell*)[svc->_tv cellForRowAtIndexPath:cIP];
-                [c2 setStatus:@"Scanning game..." color:UIColor.systemYellowColor];
-                dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+            NSString *gIdCheck = [svc.selectedGameMode isEqualToString:@"FFMAX"] ? @"com.dts.freefiremax" : @"com.dts.freefireth";
+            NSString *fastCached = nil;
+            @synchronized (ZXFoundContainers) { fastCached = ZXFoundContainers[gIdCheck]; }
+            if (fastCached.length > 0) {
+                NSString *targetDir = [svc targetPathForSubPath:relPath gameMode:svc.selectedGameMode];
+                if (targetDir.length > 0) { inject(targetDir); return; }
+            }
+            ZXSlotCell*c2=(ZXSlotCell*)[svc->_tv cellForRowAtIndexPath:cIP];
+            [c2 setStatus:@"Scanning game..." color:UIColor.systemYellowColor];
+            dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
+                NSString *td = [svc targetPathForSubPath:relPath gameMode:svc.selectedGameMode];
+                if (!td.length && ZXScanInProgress) {
                     for (int i = 0; i < 20 && ZXScanInProgress; i++) {
                         [NSThread sleepForTimeInterval:0.5];
-                        if ([svc targetPathForSubPath:relPath gameMode:svc.selectedGameMode].length > 0) break;
+                        td = [svc targetPathForSubPath:relPath gameMode:svc.selectedGameMode];
+                        if (td.length > 0) break;
                     }
-                    NSString *td = [svc targetPathForSubPath:relPath gameMode:svc.selectedGameMode];
-                    dispatch_async(dispatch_get_main_queue(), ^{
-                        if (td.length > 0) {
-                            inject(td);
-                        } else {
-                            ZXSlotCell*c3=(ZXSlotCell*)[svc->_tv cellForRowAtIndexPath:cIP];c3.sw.on=NO;
-                            NSString *errMsg = svc.lastTargetError.length ? svc.lastTargetError : @"Target grant failed";
-                            [c3 setStatus:errMsg color:UIColor.systemRedColor];
-                            ZXMaybePromptCarrierPicker(svc, errMsg);
-                        }
-                    });
+                }
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (td.length > 0) {
+                        inject(td);
+                    } else {
+                        ZXSlotCell*c3=(ZXSlotCell*)[svc->_tv cellForRowAtIndexPath:cIP];c3.sw.on=NO;
+                        NSString *errMsg = svc.lastTargetError.length ? svc.lastTargetError : @"Target grant failed";
+                        [c3 setStatus:errMsg color:UIColor.systemRedColor];
+                        ZXMaybePromptCarrierPicker(svc, errMsg);
+                    }
                 });
-            } else {
-                ZXSlotCell*c2=(ZXSlotCell*)[svc->_tv cellForRowAtIndexPath:cIP];c2.sw.on=NO;
-                NSString *errMsg = svc.lastTargetError.length ? svc.lastTargetError : @"Target grant failed";
-                [c2 setStatus:errMsg color:UIColor.systemRedColor];
-                ZXMaybePromptCarrierPicker(svc, errMsg);
-            }
+            });
         } else {
             ZXSlotCell*c2=(ZXSlotCell*)[svc->_tv cellForRowAtIndexPath:cIP];c2.sw.on=NO;
             [c2 setStatus:@"Set FFTH or FFMAX path in bot" color:UIColor.systemOrangeColor];

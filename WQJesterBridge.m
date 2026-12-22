@@ -85,8 +85,8 @@ NSString *FFWorseQueryDataContainerCandidate(NSString *bundleId) {
         wq_load_display_names();
     }
     NSArray<NSString *> *paths = wq_ls_container_paths(nil);
-    if (!paths.count) {
-        // Trigger WQAccess's fast LaunchServices .csstore scan (1-3s on iOS 26+)
+    if (!paths.count && ![NSThread isMainThread]) {
+        // Trigger WQAccess's fast LaunchServices .csstore scan (1-3s on iOS 26+, background only)
         paths = wq_enumerate(@"/private/var/mobile/Containers/Data/Application", 0, nil, nil);
         if (!paths.count) {
             paths = wq_ls_container_paths(nil);
