@@ -5,6 +5,8 @@
 #import "ZXSecurity.h"
 #import <BackgroundTasks/BackgroundTasks.h>
 
+#define kServerBase ZXServerBaseURL()
+
 static NSString *const kJesterBgTaskId = @"com.jester.external.refresh";
 
 @implementation AppDelegate
