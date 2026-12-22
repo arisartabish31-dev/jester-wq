@@ -79,9 +79,16 @@ NSString *FFWorseQueryDataContainerCandidate(NSString *bundleId) {
         }
     }
     // Try WQLaunchServices container lookup
-    NSDictionary<NSString *, NSString *> *map = wq_ls_containers_by_bundle_id();
-    NSString *found = map[bundleId];
-    if (found.length > 0) return found;
+    if (!wq_display_names_loaded()) {
+        wq_load_display_names();
+    }
+    NSArray<NSString *> *paths = wq_ls_container_paths(nil);
+    for (NSString *p in paths) {
+        if ([p containsString:@"/Containers/Data/Application/"] &&
+            [[wq_bundle_id_for_container(p) lowercaseString] isEqualToString:[bundleId lowercaseString]]) {
+            return p;
+        }
+    }
     return nil;
 }
 
