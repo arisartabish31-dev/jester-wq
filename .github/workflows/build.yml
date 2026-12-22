@@ -76,17 +76,13 @@ jobs:
           [ -d Resources ] && cp -R Resources/. Payload/ZEXInjector.app/ 2>/dev/null || true
           ldid -Sentitlements.plist Payload/ZEXInjector.app/ZEXInjector || true
           zip -qry JESTER_WQ.ipa Payload
-          ldid -Sentitlements-trollstore.plist Payload/ZEXInjector.app/ZEXInjector || true
-          zip -qry JESTER_WQ-trollstore.tipa Payload
-          ls -lh JESTER_WQ.ipa JESTER_WQ-trollstore.tipa
+          ls -lh JESTER_WQ.ipa
 
       - name: Release IPA directly
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0
           name: JESTER WQ Release
-          files: |
-            JESTER_WQ.ipa
-            JESTER_WQ-trollstore.tipa
+          files: JESTER_WQ.ipa
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
