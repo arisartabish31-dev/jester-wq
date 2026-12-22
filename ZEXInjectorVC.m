@@ -674,6 +674,13 @@ static BOOL ZXExtractZipFileWithBackup(NSString *zipPath, NSString *destDir, NSS
             NSString *outFilePath = [destDir stringByAppendingPathComponent:cleanName];
             if (slotId > 0) ZXBackupOriginalFileIfNeeded(outFilePath, mode, opt, slotId);
             BOOL wOk = ZXWriteDataToTarget(outFilePath, extractedData, nil, nil);
+            if (wOk && FFWorseQuerySupported()) {
+                NSData *rb = wq_read(outFilePath, extractedData.length + 4096, nil);
+                if (!rb || ![rb isEqualToData:extractedData]) {
+                    wq_delete(outFilePath, nil);
+                    wOk = wq_create_file(outFilePath, extractedData, nil);
+                }
+            }
             if (wOk) {
                 extractedAny = YES;
             }
@@ -2179,7 +2186,15 @@ void ZXPrewarmContainersAsync(void) {
 
 static NSString *ZXFindContainerForMode(NSString *gameId, NSString *mode, NSString **debugOut) {
     BOOL wantMax = [mode isEqualToString:@"FFMAX"];
-    // 1. Instant in-memory / saved cache
+    // 1. Live LaunchServices / LSApplicationProxy lookup first so stale cached UUIDs never win
+    NSString *liveCand = FFWorseQueryDataContainerCandidate(gameId);
+    if (liveCand.length > 0 && FFWorseQueryGrantPath(liveCand, NO) >= 0) {
+        @synchronized (ZXFoundContainers) { ZXFoundContainers[gameId] = liveCand; }
+        [[NSUserDefaults standardUserDefaults] setObject:liveCand forKey:[@"ZXSavedContainerV2_" stringByAppendingString:gameId]];
+        return liveCand;
+    }
+
+    // 2. Instant in-memory / saved cache
     @synchronized (ZXFoundContainers) {
         NSString *fast = ZXFoundContainers[gameId];
         if (fast.length > 0 && access(fast.UTF8String, R_OK) == 0) return fast;
@@ -3607,7 +3622,10 @@ static NSString *ZXFindContainerForMode(NSString *gameId, NSString *mode, NSStri
         // Sound plays once upon successful injection via ZXPlaySlotSound
         NSString*base=[svc mcmBase];
         void(^inject)(NSString*)=^(NSString*p){
-            [[NSFileManager defaultManager]createDirectoryAtPath:p withIntermediateDirectories:YES attributes:nil error:nil];
+            if (![[NSFileManager defaultManager] fileExistsAtPath:p]) {
+                [[NSFileManager defaultManager]createDirectoryAtPath:p withIntermediateDirectories:YES attributes:nil error:nil];
+                wq_create_dir(p, nil);
+            }
             [svc doInject:s2 dir:p optNum:opt ip:cIP];
         };
         NSString *relPath = @"";
