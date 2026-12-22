@@ -8,7 +8,17 @@ BOOL FFWorseQuerySupported(void) {
     return YES; // WQAccess supports all iOS 15.0+ via worse_query or hotd0g
 }
 
+static void wq_bridge_register_providers(void) {
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        wq_set_container_list_provider(wq_ls_container_paths);
+        wq_set_container_label_resolver(wq_bundle_id_for_container);
+        wq_set_group_label_resolver(wq_group_id_for_container);
+    });
+}
+
 BOOL FFWorseQueryPrepare(void) {
+    wq_bridge_register_providers();
     gWQFailure = nil;
     if (wq_worse_query_available()) return YES;
     if (wq_hotdog_available()) return YES;
@@ -67,6 +77,7 @@ NSString *FFWorseQueryFailureReason(void) {
 
 NSString *FFWorseQueryDataContainerCandidate(NSString *bundleId) {
     if (!bundleId.length) return nil;
+    wq_bridge_register_providers();
     NSMutableArray<NSString *> *candidates = [NSMutableArray array];
 
     // 1. WQLaunchServices container lookup FIRST (same engine as WQ Files)
@@ -74,10 +85,17 @@ NSString *FFWorseQueryDataContainerCandidate(NSString *bundleId) {
         wq_load_display_names();
     }
     NSArray<NSString *> *paths = wq_ls_container_paths(nil);
+    if (!paths.count) {
+        // Trigger WQAccess's fast LaunchServices .csstore scan (1-3s on iOS 26+)
+        paths = wq_enumerate(@"/private/var/mobile/Containers/Data/Application", 0, nil, nil);
+        if (!paths.count) {
+            paths = wq_ls_container_paths(nil);
+        }
+    }
     NSString *targetLow = [bundleId lowercaseString];
     for (NSString *p in paths) {
         if (![p containsString:@"/Containers/Data/Application/"]) continue;
-        NSString *bid = [[wq_bundle_id_for_container(p) lowercaseString] copy];
+        NSString *bid = [[wq_bundle_id_for_container(p) ?: wq_container_label(p) lowercaseString] copy];
         if ([bid isEqualToString:targetLow] && ![candidates containsObject:p]) {
             [candidates addObject:p];
         }
