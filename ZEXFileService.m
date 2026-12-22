@@ -1,6 +1,5 @@
 #import "ZEXFileService.h"
-#import "FFKernelExploit.h"
-#import "FFWorseQuery.h"
+#import "WQJesterBridge.h"
 
 @implementation ZEXFileService
 
