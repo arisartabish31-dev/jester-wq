@@ -5245,8 +5245,8 @@ static NSDictionary *ZXReadIpaInfoPlist(NSURL *ipaURL) {
 
         NSArray<NSString *> *lsList = wq_ls_container_paths(nil);
         if (lsList.count < 2) {
-            NSString *store = wq_find_ls_store_fast();
-            if (store.length > 0) lsList = wq_ls_container_paths(store);
+            wq_load_display_names();
+            lsList = wq_ls_container_paths(nil);
         }
         if (lsList.count > 0) [containers addObjectsFromArray:lsList];
 
@@ -5392,8 +5392,8 @@ static NSDictionary *ZXReadIpaInfoPlist(NSURL *ipaURL) {
             NSString *selfBid = (NSBundle.mainBundle.bundleIdentifier ?: @"").lowercaseString;
             NSArray<NSString *> *containers = wq_ls_container_paths(nil);
             if (containers.count < 2) {
-                NSString *store = wq_find_ls_store_fast();
-                if (store.length > 0) containers = wq_ls_container_paths(store);
+                wq_load_display_names();
+                containers = wq_ls_container_paths(nil);
             }
             for (NSString *cPath in containers ?: @[]) {
                 NSString *bid = wq_bundle_id_for_container(cPath) ?: @"";
