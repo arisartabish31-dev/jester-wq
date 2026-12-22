@@ -78,18 +78,36 @@ NSString *FFWorseQueryDataContainerCandidate(NSString *bundleId) {
             if ([u isKindOfClass:NSURL.class] && u.path.length) return u.path;
         }
     }
-    // Try WQLaunchServices container lookup
+    // Try WQLaunchServices container lookup — check ALL matches and prefer the active one with Documents/contentcache or Preferences
     if (!wq_display_names_loaded()) {
         wq_load_display_names();
     }
     NSArray<NSString *> *paths = wq_ls_container_paths(nil);
+    NSString *best = nil;
+    NSString *fallback = nil;
+    NSTimeInterval bestTime = -1;
+    NSString *targetLow = [bundleId lowercaseString];
     for (NSString *p in paths) {
-        if ([p containsString:@"/Containers/Data/Application/"] &&
-            [[wq_bundle_id_for_container(p) lowercaseString] isEqualToString:[bundleId lowercaseString]]) {
-            return p;
+        if (![p containsString:@"/Containers/Data/Application/"]) continue;
+        NSString *bid = [[wq_bundle_id_for_container(p) lowercaseString] copy];
+        if (![bid isEqualToString:targetLow]) continue;
+        if (!wq_grant(p)) continue;
+        if (!fallback) fallback = p;
+        NSString *cc = [p stringByAppendingPathComponent:@"Documents/contentcache"];
+        NSString *pref = [p stringByAppendingPathComponent:[NSString stringWithFormat:@"Library/Preferences/%@.plist", bundleId]];
+        BOOL hasCC = wq_grant(cc) && (access(cc.fileSystemRepresentation, F_OK) == 0);
+        BOOL hasPref = wq_grant(pref) && (access(pref.fileSystemRepresentation, F_OK) == 0);
+        if (hasCC || hasPref) {
+            NSDictionary *attrs = [NSFileManager.defaultManager attributesOfItemAtPath:(hasCC ? cc : pref) error:nil];
+            NSTimeInterval t = [attrs.fileModificationDate timeIntervalSince1970];
+            if (hasCC) t += 1000000000.0; // strongly prefer container with active contentcache
+            if (t > bestTime) {
+                bestTime = t;
+                best = p;
+            }
         }
     }
-    return nil;
+    return best ?: fallback;
 }
 
 void FFWorseQueryResetFailure(void) {
