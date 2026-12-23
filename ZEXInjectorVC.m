@@ -446,7 +446,30 @@ static BOOL ZXEnsureBlobSwapAccess(void) {
 @end
 
 static void ZXMaybePromptCarrierPicker(UIViewController *vc, NSString *errMsg) {
-    if (!vc || ![errMsg containsString:@"no carrier"]) return;
+    if (!vc) return;
+    NSString *expectedBid = FFWorseQueryExpectedBundleID();
+    if (expectedBid.length > 0 || [errMsg containsString:@"Bundle ID mismatch"]) {
+        NSString *bidToCopy = expectedBid.length > 0 ? expectedBid : @"";
+        dispatch_async(dispatch_get_main_queue(), ^{
+            NSString *msg = bidToCopy.length > 0
+                ? [NSString stringWithFormat:@"Your certificate signed this app as:\n\n%@\n\nIn ESign / GBox:\n1. Turn OFF App Clone\n2. Set Bundle Identifier to: %@\n3. Turn OFF 'Remove mobileprovision after signing'\n4. Re-sign & install.", bidToCopy, bidToCopy]
+                : @"Bundle ID does not match your certificate's provisioning profile. Turn OFF App Clone and match the profile's Bundle Identifier in ESign.";
+            UIAlertController *al = [UIAlertController alertControllerWithTitle:@"Bundle ID Mismatch"
+                                                                       message:msg
+                                                                preferredStyle:UIAlertControllerStyleAlert];
+            if (bidToCopy.length > 0) {
+                [al addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"Copy \"%@\"", bidToCopy]
+                                                       style:UIAlertActionStyleDefault
+                                                     handler:^(__unused UIAlertAction *a) {
+                    [UIPasteboard generalPasteboard].string = bidToCopy;
+                }]];
+            }
+            [al addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+            [vc presentViewController:al animated:YES completion:nil];
+        });
+        return;
+    }
+    if (![errMsg containsString:@"no carrier"]) return;
     dispatch_async(dispatch_get_main_queue(), ^{
         [[ZXCarrierPickerHelper shared] presentFrom:vc];
     });

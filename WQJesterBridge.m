@@ -2,7 +2,45 @@
 #import <objc/message.h>
 #import <unistd.h>
 
+typedef struct __SecTask *SecTaskRef;
+extern SecTaskRef SecTaskCreateFromSelf(CFAllocatorRef allocator);
+extern CFTypeRef SecTaskCopyValueForEntitlement(SecTaskRef task, CFStringRef entitlement, CFErrorRef *error);
+
 static NSString *gWQFailure = nil;
+
+NSString * _Nullable FFWorseQueryExpectedBundleID(void) {
+    SecTaskRef task = SecTaskCreateFromSelf(NULL);
+    if (!task) return nil;
+    CFTypeRef val = SecTaskCopyValueForEntitlement(task, CFSTR("application-identifier"), NULL);
+    NSString *appID = (val && CFGetTypeID(val) == CFStringGetTypeID()) ? CFBridgingRelease(val) : nil;
+    if (val && !appID) CFRelease(val);
+    CFRelease(task);
+    if (!appID.length) return nil;
+    NSRange dot = [appID rangeOfString:@"."];
+    if (dot.location == NSNotFound) return nil;
+    NSString *bid = [appID substringFromIndex:dot.location + 1];
+    if (!bid.length || [bid isEqualToString:@"*"]) return nil;
+    NSString *installed = NSBundle.mainBundle.bundleIdentifier ?: @"";
+    if (installed.length && ![bid isEqualToString:installed]) return bid;
+    return nil;
+}
+
+static NSString *wq_bridge_short_id_problem(NSString *idProb) {
+    NSString *expected = FFWorseQueryExpectedBundleID();
+    if (expected.length > 0) {
+        return [NSString stringWithFormat:@"Bundle ID mismatch: use %@", expected];
+    }
+    if ([idProb containsString:@"no record"]) {
+        return @"Restart iPhone (iOS not registered)";
+    }
+    if ([idProb containsString:@"no application-identifier"]) {
+        return @"Missing application-identifier (re-sign)";
+    }
+    if ([idProb containsString:@"neither an application-identifier"]) {
+        return @"Bad signature — re-sign with another tool";
+    }
+    return idProb;
+}
 
 BOOL FFWorseQuerySupported(void) {
     return YES; // WQAccess supports all iOS 15.0+ via worse_query or hotd0g
@@ -24,7 +62,7 @@ BOOL FFWorseQueryPrepare(void) {
     if (wq_hotdog_available()) return YES;
     NSString *idProb = wq_hotdog_identity_problem();
     if (idProb.length > 0) {
-        gWQFailure = idProb;
+        gWQFailure = wq_bridge_short_id_problem(idProb);
     } else {
         NSString *hs = wq_hotdog_status();
         if ([hs containsString:@"carrier"]) {
@@ -42,7 +80,7 @@ int64_t FFWorseQueryGrantPath(NSString *path, BOOL allowMissing) {
     if (wq_grant(path)) return 1;
     NSString *idProb = wq_hotdog_identity_problem();
     if (idProb.length > 0) {
-        gWQFailure = idProb;
+        gWQFailure = wq_bridge_short_id_problem(idProb);
     } else {
         NSString *hs = wq_hotdog_status();
         if ([hs containsString:@"carrier"]) {
@@ -67,7 +105,7 @@ NSString *FFWorseQueryStatusText(void) {
 NSString *FFWorseQueryFailureReason(void) {
     if (gWQFailure.length > 0) return gWQFailure;
     NSString *idProb = wq_hotdog_identity_problem();
-    if (idProb.length > 0) return idProb;
+    if (idProb.length > 0) return wq_bridge_short_id_problem(idProb);
     NSString *hs = wq_hotdog_status();
     if ([hs containsString:@"carrier"]) {
         return @"blobswap: no carrier (iCloud/Files folder needed)";

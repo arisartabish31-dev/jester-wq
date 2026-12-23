@@ -15,6 +15,7 @@ BOOL FFWorseQueryHasSandboxAccess(void);
 NSString *FFWorseQueryStatusText(void);
 NSString *FFWorseQueryFailureReason(void);
 NSString *FFWorseQueryDataContainerCandidate(NSString *bundleId);
+NSString * _Nullable FFWorseQueryExpectedBundleID(void);
 void FFWorseQueryResetFailure(void);
 
 BOOL FFKernelExploitSupported(void);
