@@ -116,6 +116,23 @@ NSString *FFWorseQueryFailureReason(void) {
 NSString *FFWorseQueryDataContainerCandidate(NSString *bundleId) {
     if (!bundleId.length) return nil;
     wq_bridge_register_providers();
+
+    // On iOS < 26, LSApplicationProxy.dataContainerURL is real, instant (0.1ms), and uses 0 MB RAM
+    if (NSProcessInfo.processInfo.operatingSystemVersion.majorVersion < 26) {
+        Class proxyCls = NSClassFromString(@"LSApplicationProxy");
+        SEL proxySel = NSSelectorFromString(@"applicationProxyForIdentifier:");
+        if ([proxyCls respondsToSelector:proxySel]) {
+            id proxy = ((id (*)(id, SEL, NSString *))objc_msgSend)(proxyCls, proxySel, bundleId);
+            SEL urlSel = NSSelectorFromString(@"dataContainerURL");
+            if ([proxy respondsToSelector:urlSel]) {
+                NSURL *u = ((id (*)(id, SEL))objc_msgSend)(proxy, urlSel);
+                if ([u isKindOfClass:NSURL.class] && u.path.length && wq_grant(u.path)) {
+                    return u.path;
+                }
+            }
+        }
+    }
+
     NSMutableArray<NSString *> *candidates = [NSMutableArray array];
 
     // 1. WQLaunchServices container lookup FIRST (cached for 60s so repeat calls are 0ms)

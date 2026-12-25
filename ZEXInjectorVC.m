@@ -1269,9 +1269,26 @@ static void ZXStopBackgroundPlayersInView(UIView *view) {
     objc_setAssociatedObject(view, "ZXBgUpdObsKey", nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
+static BOOL ZXIsLowMemoryDevice(void) {
+    return (NSProcessInfo.processInfo.physicalMemory <= 3ULL * 1024 * 1024 * 1024) ||
+           (NSProcessInfo.processInfo.operatingSystemVersion.majorVersion < 16);
+}
+
 static void ZXAddModernBackground(UIView *view) {
     view.backgroundColor = [UIColor colorWithRed:0.04 green:0.01 blue:0.02 alpha:1.0];
     CGRect screenBounds = [UIScreen mainScreen].bounds;
+
+    if (ZXIsLowMemoryDevice()) {
+        CAGradientLayer *grad = [CAGradientLayer layer];
+        grad.frame = screenBounds;
+        grad.colors = @[
+            (id)[UIColor colorWithRed:0.12 green:0.01 blue:0.03 alpha:1.0].CGColor,
+            (id)[UIColor colorWithRed:0.04 green:0.01 blue:0.02 alpha:1.0].CGColor,
+            (id)[UIColor colorWithRed:0.08 green:0.01 blue:0.02 alpha:1.0].CGColor
+        ];
+        [view.layer insertSublayer:grad atIndex:0];
+        return;
+    }
     
     // Translucent dark overlay for crisp foreground legibility
     UIView *dimOverlay = [[UIView alloc] initWithFrame:screenBounds];
@@ -1309,6 +1326,10 @@ static void ZXAddModernBackground(UIView *view) {
                     [weakPlayer play];
                 }];
                 objc_setAssociatedObject(tv, "ZXFgObsKey", obs, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                id bgPauseObs = [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification * _Nonnull note) {
+                    [weakPlayer pause];
+                }];
+                objc_setAssociatedObject(tv, "ZXBgPauseObsKey", bgPauseObs, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
                 id bgObs = [[NSNotificationCenter defaultCenter] addObserverForName:@"ZXCustomBGVideoUpdated" object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification * _Nonnull note) {
                     UIView *sv = weakTargetView; if (!sv) return;
                     NSString *dDir = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
@@ -1346,6 +1367,7 @@ static void ZXAddModernBackground(UIView *view) {
 
 // ── Falling Particle Effect (CAEmitterLayer) ───────────────────────
 static void ZXAddFallingParticles(UIView *view) {
+    if (ZXIsLowMemoryDevice()) return;
     CAEmitterLayer *emitter = [CAEmitterLayer layer];
     emitter.emitterPosition = CGPointMake(UIScreen.mainScreen.bounds.size.width / 2.0, -10);
     emitter.emitterShape  = kCAEmitterLayerLine;
